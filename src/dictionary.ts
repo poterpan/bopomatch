@@ -64,6 +64,23 @@ export function readingsOf(char: string): readonly Reading[] | undefined {
   return others.get(char);
 }
 
+let version = 0;
+
+/** 詞庫內容的版本，每次 addReadings 之後遞增；用來讓衍生的索引失效。 */
+export function dictionaryVersion(): number {
+  return version;
+}
+
+/** 走訪詞庫中所有位於基本多文種平面的字與其讀音。 */
+export function forEachEntry(visit: (code: number, readings: readonly Reading[]) => void): void {
+  const entries = (table ??= decode());
+  for (let i = 0; i < entries.length; i++) {
+    const list = entries[i];
+    if (list) visit(i + CJK_START, list);
+  }
+  for (const [ch, list] of others) if (ch.length === 1) visit(ch.charCodeAt(0), list);
+}
+
 /** 注音字串（聲調記號可在前或後）→ 鍵位加聲調鍵；不是合法的注音時回傳 null。 */
 function zhuyinToKeys(zhuyin: string): string | null {
   let base = '';
@@ -104,4 +121,5 @@ export function addReadings(entries: Readonly<Record<string, string | readonly s
       put(target, char, readingOfKeys(keys));
     }
   }
+  version++;
 }

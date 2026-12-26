@@ -1,3 +1,5 @@
+import { dictionaryVersion, forEachEntry, readingsOfCode, type Reading } from './dictionary.ts';
+import { isToneKey } from './keyboard.ts';
 import {
   KINDS,
   matchSpan,
@@ -218,43 +220,36 @@ function matchItem(fields: readonly Field[], index: number, query: Query, phonet
   };
 }
 
-function run<T>(
-  items: readonly T[],
-  fieldsOf: readonly (readonly Field[])[],
-  query: string,
-  mode: PhoneticMode,
-  limit: number,
-): SearchResult<T>[] {
-  const parsed = parseQuery(query);
-  if (parsed.tokens.length === 0) {
-    return items
-      .slice(0, limit)
-      .map((item, index) => ({ item, index, kind: 'literal' as const, matches: [] }));
-  }
+const compareHits = (a: Hit, b: Hit) =>
+  a.worst - b.worst ||
+  a.spread - b.spread ||
+  a.total - b.total ||
+  b.weight - a.weight ||
+  a.position - b.position ||
+  a.index - b.index;
 
-  const scan = (phonetic: boolean) => {
-    const hits: Hit[] = [];
-    for (let index = 0; index < fieldsOf.length; index++) {
-      const hit = matchItem(fieldsOf[index] as readonly Field[], index, parsed, phonetic);
-      if (hit) hits.push(hit);
+/** 取出排序後的前 `limit` 筆。筆數遠多於 limit 時不必整批排序，只維護目前最好的 limit 筆。 */
+function best(hits: Hit[], limit: number): Hit[] {
+  if (hits.length <= limit || hits.length < 64) return hits.sort(compareHits).slice(0, limit);
+  const top: Hit[] = [];
+  for (const hit of hits) {
+    if (top.length === limit && compareHits(hit, top[limit - 1] as Hit) >= 0) continue;
+    let low = 0;
+    let high = top.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (compareHits(hit, top[mid] as Hit) < 0) high = mid;
+      else low = mid + 1;
     }
-    return hits;
-  };
+    top.splice(low, 0, hit);
+    if (top.length > limit) top.pop();
+  }
+  return top;
+}
 
-  let hits = scan(mode === 'always');
-  if (mode === 'fallback' && hits.length === 0) hits = scan(true);
-
-  hits.sort(
-    (a, b) =>
-      a.worst - b.worst ||
-      a.spread - b.spread ||
-      a.total - b.total ||
-      b.weight - a.weight ||
-      a.position - b.position ||
-      a.index - b.index,
-  );
-
-  return hits.slice(0, limit).map((hit) => ({
+/** 把命中依匹配品質排序後轉成對外的結果。 */
+function finish<T>(items: readonly T[], hits: Hit[], limit: number): SearchResult<T>[] {
+  return best(hits, limit).map((hit) => ({
     item: items[hit.index] as T,
     index: hit.index,
     kind: KINDS[hit.worst] as MatchKind,
@@ -265,6 +260,9 @@ function run<T>(
     })),
   }));
 }
+
+const everything = <T>(items: readonly T[], limit: number): SearchResult<T>[] =>
+  items.slice(0, limit).map((item, index) => ({ item, index, kind: 'literal' as const, matches: [] }));
 
 /**
  * 在清單中搜尋符合 `query` 的項目，依匹配品質排序，同等級維持原本的順序。不會修改 `items`。
@@ -282,15 +280,146 @@ export function search<T>(
   query: string,
   options?: SearchOptions<T>,
 ): SearchResult<T>[] {
+  const mode = options?.phonetic ?? 'fallback';
+  const limit = options?.limit ?? Infinity;
+  const parsed = parseQuery(query);
+  if (parsed.tokens.length === 0) return everything(items, limit);
+
   const specs = resolveKeys(options?.keys);
   const fieldsOf = items.map((item) => collectFields(item, specs));
-  return run(items, fieldsOf, query, options?.phonetic ?? 'fallback', options?.limit ?? Infinity);
+  const scan = (phonetic: boolean) => {
+    const hits: Hit[] = [];
+    for (let index = 0; index < fieldsOf.length; index++) {
+      const hit = matchItem(fieldsOf[index] as Field[], index, parsed, phonetic);
+      if (hit) hits.push(hit);
+    }
+    return hits;
+  };
+  let hits = scan(mode === 'always');
+  if (mode === 'fallback' && hits.length === 0) hits = scan(true);
+  return finish(items, hits, limit);
+}
+
+// ---------- createSearcher：以字為單位的倒排索引 ----------
+
+/** 由詞庫衍生的查表：某個音節有哪些字、與某個讀音同音的有哪些字。詞庫變動時重建。 */
+interface PhoneticTables {
+  version: number;
+  bases: string[];
+  codesOfBase: Map<string, number[]>;
+  /** 音節（不含調）→ 聲調鍵（一聲為空字串）→ 字碼。 */
+  codesOfTone: Map<string, Map<string, number[]>>;
+  codesOfReading: Map<Reading, number[]>;
+}
+let tables: PhoneticTables | undefined;
+
+function phoneticTables(): PhoneticTables {
+  if (tables && tables.version === dictionaryVersion()) return tables;
+  const codesOfBase = new Map<string, number[]>();
+  const codesOfTone = new Map<string, Map<string, number[]>>();
+  const codesOfReading = new Map<Reading, number[]>();
+  forEachEntry((code, readings) => {
+    for (const reading of readings) {
+      const sameReading = codesOfReading.get(reading);
+      if (sameReading) sameReading.push(code);
+      else codesOfReading.set(reading, [code]);
+      let tones = codesOfTone.get(reading.base);
+      if (!tones) codesOfTone.set(reading.base, (tones = new Map()));
+      const sameTone = tones.get(reading.tone);
+      if (sameTone) sameTone.push(code);
+      else tones.set(reading.tone, [code]);
+      const sameBase = codesOfBase.get(reading.base);
+      if (!sameBase) codesOfBase.set(reading.base, [code]);
+      else if (sameBase[sameBase.length - 1] !== code) sameBase.push(code);
+    }
+  });
+  tables = {
+    version: dictionaryVersion(),
+    bases: [...codesOfBase.keys()],
+    codesOfBase,
+    codesOfTone,
+    codesOfReading,
+  };
+  return tables;
+}
+
+/** 命中的第一個字的一種可能：這些字碼之一，接著要比對剩下的查詢。 */
+interface Lead {
+  codes: readonly number[];
+  rest: string;
+}
+
+/** 一段鍵位的第一個單位有哪些可能：原文、某個讀音整個吃掉開頭、讀音只打了前幾鍵、同音字。 */
+function leads(variant: string, hasHan: boolean, t: PhoneticTables): Lead[] {
+  const afterSpace = (index: number) => variant.slice(variant[index] === ' ' ? index + 1 : index);
+  const out: Lead[] = [{ codes: [variant.charCodeAt(0)], rest: afterSpace(1) }];
+  for (const base of t.bases) {
+    if (variant.startsWith(base)) {
+      // 音節後面接著聲調鍵（以最後一個為準）或空白（一聲）時，只需要那個聲調的字
+      let end = base.length;
+      while (isToneKey(variant[end])) end++;
+      let codes: number[] | undefined;
+      if (end > base.length) codes = t.codesOfTone.get(base)?.get(variant[end - 1] as string);
+      else if (variant[end] === ' ') codes = t.codesOfTone.get(base)?.get('');
+      else codes = t.codesOfBase.get(base);
+      if (codes) out.push({ codes, rest: afterSpace(end) });
+    } else if (base.startsWith(variant)) {
+      out.push({ codes: t.codesOfBase.get(base) as number[], rest: '' });
+    }
+  }
+  if (hasHan) {
+    const same = new Set<number>();
+    for (const reading of readingsOfCode(variant.charCodeAt(0)) ?? []) {
+      for (const code of t.codesOfReading.get(reading) as number[]) same.add(code);
+    }
+    if (same.size > 0) out.push({ codes: [...same], rest: afterSpace(1) });
+  }
+  return out;
+}
+
+/**
+ * 一段查詢要命中，項目必須含有哪些字。回傳幾組條件，滿足任一組即可；
+ * 每一組是「含有 first 之一」而且（second 不是 null 時）「也含有 second 之一」。
+ * 這只是用來先篩掉不可能命中的項目，條件寧可寬鬆不可漏。
+ */
+function requirements(
+  needle: Needle,
+  phonetic: boolean,
+  sizeOf: (code: number) => number,
+): { first: readonly number[]; second: readonly number[] | null }[] {
+  const { q } = needle;
+  if (!phonetic) {
+    // 原文命中必須包含查詢的每個字，取最少見的那個就夠
+    let rarest = q.charCodeAt(0);
+    for (let i = 1; i < q.length; i++) {
+      const code = q.charCodeAt(i);
+      if (code !== 0x20 && sizeOf(code) < sizeOf(rarest)) rarest = code;
+    }
+    return [{ first: [rarest], second: null }];
+  }
+  const t = phoneticTables();
+  const out: { first: readonly number[]; second: readonly number[] | null }[] = [];
+  for (const variant of needle.canonical ? [q, needle.canonical] : [q]) {
+    for (const lead of leads(variant, needle.hasHan, t)) {
+      // 剩下的部分若可能是「先按了介音或韻母」的未完成音節，第二個字無法由開頭推得，不加條件
+      if (lead.rest === '' || (needle.loose && lead.rest.length <= 2)) {
+        out.push({ first: lead.codes, second: null });
+        continue;
+      }
+      const second = new Set<number>();
+      for (const next of leads(lead.rest, needle.hasHan, t)) for (const code of next.codes) second.add(code);
+      out.push({ first: lead.codes, second: [...second] });
+    }
+  }
+  return out;
 }
 
 /**
  * 預先處理一份清單，之後可以重複搜尋而不必每次重新處理，適合數萬筆以上、逐鍵搜尋的情況。
+ * 結果與 `search()` 完全相同。
  *
- * 建立時會讀取一次每個項目的欄位；之後清單或項目內容有變動時，請重新呼叫 `createSearcher()`。
+ * 建立時會替清單建立索引（記錄每個字出現在哪些項目），搜尋時只比對可能命中的項目。
+ * 清單或項目內容有變動時，請重新呼叫 `createSearcher()`。
  *
  * @example
  * const searcher = createSearcher(products, { keys: ['sku', 'name'] });
@@ -302,12 +431,115 @@ export function createSearcher<T>(
 ): Searcher<T> {
   const specs = resolveKeys(options?.keys);
   const snapshot = items.slice();
-  const fieldsOf = snapshot.map((item) => collectFields(item, specs));
+  const count = snapshot.length;
   const defaultMode = options?.phonetic ?? 'fallback';
+
+  // 字碼 → 含有這個字的項目索引（遞增）。含有展開字元或補充平面字元的項目不進索引，一律比對。
+  const lists = new Map<number, number[]>();
+  const always: number[] = [];
+  for (let index = 0; index < count; index++) {
+    let complex = false;
+    for (const field of collectFields(snapshot[index] as T, specs)) {
+      const { norm, lits } = field.prep;
+      if (lits) {
+        complex = true;
+        continue;
+      }
+      for (let i = 0; i < norm.length; i++) {
+        const code = norm.charCodeAt(i);
+        if (code === 0x20) continue;
+        const list = lists.get(code);
+        if (!list) lists.set(code, [index]);
+        else if (list[list.length - 1] !== index) list.push(index);
+      }
+    }
+    if (complex) always.push(index);
+  }
+  const postings = new Map<number, Int32Array>();
+  for (const [code, list] of lists) postings.set(code, Int32Array.from(list));
+  lists.clear();
+  const sizeOf = (code: number) => postings.get(code)?.length ?? 0;
+  /** 每個項目已經滿足了前幾個 token。 */
+  const satisfied = new Uint8Array(count);
+  /** 兩段式條件用的記號：項目在這一輪滿足了第一段。 */
+  const stamps = new Uint32Array(count);
+  let stamp = 0;
+
+  /** 每個 token 都有可能命中的項目，依索引遞增。 */
+  function candidates(query: Query, phonetic: boolean): number[] {
+    const { tokens } = query;
+    const out: number[] = [];
+    if (tokens.length > 250) {
+      for (let index = 0; index < count; index++) out.push(index);
+      return out;
+    }
+    satisfied.fill(0);
+    tokens.forEach((token, t) => {
+      // 整串連續比對時，最後一個 token 可能是「先按了介音或韻母」的未完成音節，
+      // 它對上的字不必以這幾個鍵開頭，所以無法用它篩選
+      if (phonetic && tokens.length > 1 && t === tokens.length - 1 && query.phrase.loose) {
+        for (let index = 0; index < count; index++) if (satisfied[index] === t) satisfied[index] = t + 1;
+        return;
+      }
+      // 單一鍵的 token 只有在還有其他 token 時才做注音解讀，與 matchItem 一致
+      const tokenPhonetic = phonetic && (token.q.length >= 2 || tokens.length > 1);
+      for (const { first, second } of requirements(token, tokenPhonetic, sizeOf)) {
+        if (!second) {
+          for (const code of first) {
+            const list = postings.get(code);
+            if (!list) continue;
+            for (let i = 0; i < list.length; i++) {
+              const index = list[i] as number;
+              if (satisfied[index] === t) satisfied[index] = t + 1;
+            }
+          }
+          continue;
+        }
+        if (++stamp === 0xffffffff) {
+          stamps.fill(0);
+          stamp = 1;
+        }
+        for (const code of first) {
+          const list = postings.get(code);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i++) {
+            const index = list[i] as number;
+            if (satisfied[index] === t) stamps[index] = stamp;
+          }
+        }
+        for (const code of second) {
+          const list = postings.get(code);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i++) {
+            const index = list[i] as number;
+            if (stamps[index] === stamp) satisfied[index] = t + 1;
+          }
+        }
+      }
+    });
+    for (const index of always) satisfied[index] = tokens.length;
+    for (let index = 0; index < count; index++) if (satisfied[index] === tokens.length) out.push(index);
+    return out;
+  }
+
   return {
-    size: snapshot.length,
+    size: count,
     search(query, searchOptions) {
-      return run(snapshot, fieldsOf, query, searchOptions?.phonetic ?? defaultMode, searchOptions?.limit ?? Infinity);
+      const mode = searchOptions?.phonetic ?? defaultMode;
+      const limit = searchOptions?.limit ?? Infinity;
+      const parsed = parseQuery(query);
+      if (parsed.tokens.length === 0) return everything(snapshot, limit);
+      const scan = (phonetic: boolean) => {
+        const hits: Hit[] = [];
+        for (const index of candidates(parsed, phonetic)) {
+          const hit = matchItem(collectFields(snapshot[index] as T, specs), index, parsed, phonetic);
+          if (hit) hits.push(hit);
+        }
+        return hits;
+      };
+      let hits = scan(mode === 'always');
+      if (mode === 'fallback' && hits.length === 0) hits = scan(true);
+      return finish(snapshot, hits, limit);
     },
   };
 }
