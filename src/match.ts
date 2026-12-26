@@ -9,6 +9,8 @@ import { hasLooseTail, imeCanonical, normalizeText, tokenize } from './normalize
  * - `partial`：注音匹配，但最後一個音節還沒打完。
  * - `corrected`：照輸入法組字區的規則解讀後才匹配（不照順序按鍵、同槽位覆蓋、
  *   結尾音節先按了介音或韻母）。
+ *
+ * 之後的版本可能新增種類（例如同音字容錯），判斷時請保留預設分支，不要假設只有這幾種。
  */
 export type MatchKind = 'literal' | 'phonetic' | 'partial' | 'corrected';
 
