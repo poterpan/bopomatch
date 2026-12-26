@@ -17,6 +17,7 @@ const others = new Map<string, Reading[]>();
 function decode(): (Reading[] | undefined)[] {
   const result: (Reading[] | undefined)[] = new Array(CJK_END - CJK_START + 1);
   for (const line of DICT_DATA.split('\n')) {
+    if (line.charCodeAt(0) === 0x23) continue; // # 起始的行是來源與授權聲明
     const space = line.indexOf(' ');
     const keys = line.slice(0, space);
     const last = keys[keys.length - 1];

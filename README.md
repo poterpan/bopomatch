@@ -2,10 +2,21 @@
 
 > **Wrong keyboard. Right results.** 打錯輸入法，也能找到。
 
-專為台灣注音使用者設計的輕量文字搜尋匹配套件。使用者忘記切換輸入法，把「螺絲」打成 `xji6n`，
-照樣找得到。純 TypeScript、零相依、內建讀音資料、離線運作。
+[English](README.en.md)
 
-> 開發中，尚未發布到 npm。
+專為台灣注音使用者設計的輕量文字搜尋匹配套件。使用者忘記切換輸入法，把「螺絲」打成 `xji6n`，
+照樣找得到。
+
+- 純 TypeScript，零相依，瀏覽器、Node.js、Edge Runtime 都能用
+- 內建讀音資料，不需要初始化、不需要建索引
+- 完全離線，不連網、不蒐集查詢內容
+- 打包後約 47 KiB（gzip）
+
+## 安裝
+
+```sh
+npm install bopomatch
+```
 
 ## 使用
 
@@ -18,16 +29,17 @@ const products = [
 ];
 
 search(products, 'xji6n', { keys: ['sku', 'name'] });
-// → [{ item: { sku: 'HW-1001', … }, kind: 'phonetic', matches: [{ key: 'name', text: …, ranges: [[8, 10]] }], index: 0 }]
+// → [{ item: { sku: 'HW-1001', … }, index: 0, kind: 'phonetic',
+//      matches: [{ key: 'name', text: 'M6 不鏽鋼六角螺絲', ranges: [[8, 10]] }] }]
 
-search(['第六教學大樓', '科技大樓'], 'dk ru4');   // 科技大樓（一聲照常按空白鍵）
+search(['第六教學大樓', '科技大樓'], 'dk ru4');     // 科技大樓（一聲照常按空白鍵）
 search(['第六教學大樓', '科技大樓'], 'ㄎㄜ ㄐㄧˋ'); // 直接打注音符號也可以
 
 match('不鏽鋼螺絲', 'xji6n'); // { kind: 'phonetic', ranges: [[3, 5]] }
 match('不鏽鋼螺絲', 'abc');   // null
 ```
 
-不需要初始化、不需要建索引、不連網。`search()` 每次都從你給的陣列現算，資料變了直接再呼叫一次。
+`search()` 每次都從你給的陣列現算，資料變了直接再呼叫一次即可。
 
 ## 能接住的輸入
 
@@ -44,6 +56,9 @@ match('不鏽鋼螺絲', 'abc');   // null
 
 有打聲調就必須相符；多音字接受任一讀音。
 
+「不照順序按鍵」比想像中常見：輸入法會把聲母、介音、韻母自動歸位，所以很多人習慣先按介音再按聲母而不自知。
+BopoMatch 用和輸入法相同的規則解讀按鍵。
+
 ## 匹配種類與排序
 
 每筆結果帶有 `kind`，由好到差：
@@ -53,10 +68,12 @@ match('不鏽鋼螺絲', 'abc');   // null
 | `literal` | 原文包含查詢 |
 | `phonetic` | 注音匹配，音節完整 |
 | `partial` | 注音匹配，最後一個音節未完成 |
-| `corrected` | 照輸入法組字規則重排後才匹配 |
+| `corrected` | 照輸入法組字規則重新解讀後才匹配 |
 
 `search()` 依 `kind` 排序，其次是整串連續命中優先於分散命中、命中整個欄位優先於從開頭命中，
 其餘維持原本的順序。
+
+`kind` 之後可能新增種類，判斷時請保留預設分支。
 
 ## `m6` 是型號還是「魚」？
 
@@ -82,28 +99,35 @@ match(text: string, query: string, options?: { phonetic?: 'always' | 'off' }):
   { kind: MatchKind; ranges: [start, end][] } | null
 ```
 
+- `items` 是字串陣列時可省略 `keys`；是物件陣列時必須指定。
 - 查詢以空白分隔，每個部分都要命中，可以落在不同欄位。
 - `ranges` 是原始字串的 UTF-16 索引 `[start, end)`，可直接用來做高亮。
 - 空查詢：`search()` 回傳全部項目，`match()` 視為符合。
 
-`kind` 之後可能新增種類，判斷時請保留預設分支。
+## 搭配搜尋框
 
-## 規劃中
-
-- 同音字容錯：輸入法自動選到同音的錯字（把「科技」選成「顆技」）時仍能找到。
-  會以新的 `kind` 與選項加入，預設行為不變。
-- 讀音覆寫與補字、欄位權重、指定欄位只做原文匹配。
+- **把輸入框的原始內容直接傳進來**，不要先去掉空白：空白鍵是注音的一聲。
+- **輸入法組字期間不要暫停搜尋**。組字中的注音符號可以直接比對，使用者還沒選字就能看到結果。
+- 想保留既有的搜尋邏輯時，可以只在既有搜尋沒有結果時才呼叫 `search()`。
 
 ## 已知限制
 
 - 鍵盤配置只支援大千式（標準注音）。
 - 內建約 13,000 個 Big5 範圍的字；範圍外的罕用字、簡體字只能用原文匹配。
-- 短查詢有天生的歧義：`kg`、`me` 這類字串在清單裡沒有原文結果時，可能得到注音解讀的結果。
-  可以用 `kind` 過濾。
-- 每次搜尋都重新處理整份清單。在 Apple Silicon、Node 24 上，3,000 筆 × 4 個欄位的 P95 約 14 ms；
+- 短查詢有天生的歧義：`kg`、`ux` 這類字串在清單裡沒有原文結果時，可能得到注音解讀的結果。
+  可以用 `kind` 過濾或在畫面上標示。
+- 輸入法自動選到同音的錯字（把「科技」選成「顆技」）目前找不到。
+- 每次搜尋都重新處理整份清單。在 Apple Silicon、Node 24 上，3,000 筆 × 4 個欄位的 P95 約 6 ms；
   數萬筆的清單目前不適合逐鍵搜尋。
 
+## 規劃中
+
+- 同音字容錯，會以新的 `kind` 與選項加入，預設行為不變。
+- 讀音覆寫與補字、欄位權重、指定欄位只做原文匹配。
+
 ## 開發
+
+需要 Node.js 22.18 以上（測試直接執行 TypeScript）。
 
 ```sh
 npm install
@@ -116,7 +140,12 @@ npm run bench         # 效能
 npm run playground    # 產生 playground/dist/index.html，直接用瀏覽器開啟
 ```
 
+讀音有誤或想補充，請見 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
 ## 授權
 
-程式碼以 [MIT](LICENSE) 授權。內建讀音資料轉換自 McBopomofo 小麥注音（MIT），
-部分讀音的上游含 libtabe（BSD 3-Clause），詳見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+程式碼以 [MIT](LICENSE) 授權，可用於商業專案。
+
+內建讀音資料轉換自 [McBopomofo 小麥注音](https://github.com/openvanilla/McBopomofo)（MIT），
+部分讀音的上游含 libtabe（BSD 3-Clause）。授權條款全文在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，
+也已經放在內建資料裡，所以打包進你的應用程式後聲明仍然隨附，不需要另外處理。

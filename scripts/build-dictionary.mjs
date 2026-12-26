@@ -106,6 +106,24 @@ const data = [...bySyllable.keys()]
   .map((keys) => `${keys} ${bySyllable.get(keys).sort().join('')}`)
   .join('\n');
 
+// 4. 把來源與授權條款全文放在資料開頭（以 # 起始的行，解碼時略過）。
+//    打包工具會移除程式註解，放在資料裡才能確保聲明跟著每一份副本。
+const license = (file) => readFileSync(join(root, file), 'utf8').trimEnd().split('\n');
+const notice = [
+  `Readings derived from McBopomofo (${src.homepage}), commit ${src.commit}.`,
+  'Some readings come from its phrase table, whose entries originate in part from libtabe.',
+  'The license texts below apply to this data.',
+  '',
+  '--- McBopomofo ---',
+  ...license(src.licenseFile),
+  '',
+  '--- libtabe ---',
+  ...license(src.files[1].additionalLicenseFile),
+]
+  .map((line) => `# ${line}`.trimEnd())
+  .join('\n');
+const packed = `${notice}\n${data}`;
+
 const version = `mcbopomofo-${src.commit.slice(0, 7)}-big5`;
 const out = `/*!
  * BopoMatch 內建讀音資料（自動產生，請勿手動修改；以 npm run build:dict 重建）
@@ -119,8 +137,8 @@ const out = `/*!
  */
 export const DICT_VERSION = ${JSON.stringify(version)};
 
-/** 每行一個讀音：「大千鍵位（含聲調鍵） 字字字…」 */
-export const DICT_DATA: string = ${JSON.stringify(data)};
+/** 以 # 起始的行是來源與授權聲明；其餘每行一個讀音：「大千鍵位（含聲調鍵） 字字字…」 */
+export const DICT_DATA: string = ${JSON.stringify(packed)};
 `;
 writeFileSync(join(root, 'src/data.generated.ts'), out);
 
@@ -130,4 +148,4 @@ console.log(`單字表採用 ${baseRows} 列（略過全字庫來源 ${skippedCn
 console.log(`漢字 ${readings.size} 個、讀音 ${readingCount} 筆、音節 ${bySyllable.size} 種`);
 console.log(`上游鍵位欄與注音欄不一致 ${keyColumnMismatches.length} 列：${keyColumnMismatches.slice(0, 6).join('；')}`);
 console.log(`由詞組表補入 ${supplemented} 筆讀音，例如 ${supplementSamples.join(' ')}`);
-console.log(`資料大小 raw ${kib(Buffer.byteLength(data))}、gzip ${kib(gzipSync(data, { level: 9 }).length)}`);
+console.log(`資料大小（含授權聲明）raw ${kib(Buffer.byteLength(packed))}、gzip ${kib(gzipSync(packed, { level: 9 }).length)}`);

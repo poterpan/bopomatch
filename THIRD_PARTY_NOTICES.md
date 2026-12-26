@@ -4,6 +4,8 @@ BopoMatch 的程式碼以 MIT 授權釋出（見 `LICENSE`）。套件內建的�
 由下列第三方資料轉換而來，各自適用原本的授權條款。資料來源、固定版本與檔案雜湊記錄在
 repository 的 `data/sources.json`，轉換方式見 `scripts/build-dictionary.mjs`。
 
+下列授權條款全文也嵌在內建資料的開頭，所以打包進應用程式後聲明仍然隨附。
+
 ## McBopomofo 小麥注音
 
 - 來源：https://github.com/openvanilla/McBopomofo （commit `be42b296b2c1b1b88af8d5cc16592ea4b02a35c7`）

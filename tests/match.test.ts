@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DICT_DATA } from '../src/data.generated.ts';
 import { match } from '../src/index.ts';
 
 const kind = (text: string, query: string) => match(text, query)?.kind ?? null;
@@ -176,4 +177,12 @@ test('長字串與長查詢不會組合爆炸', () => {
   const start = performance.now();
   assert.equal(match(text, query), null);
   assert.ok(performance.now() - start < 200);
+});
+
+test('內建資料帶有來源與授權聲明', () => {
+  assert.match(DICT_DATA, /^# Readings derived from McBopomofo/);
+  assert.match(DICT_DATA, /Copyright \(c\) 2011-2026 Mengjuei Hsieh et al\./);
+  assert.match(DICT_DATA, /Permission is hereby granted, free of charge/);
+  assert.match(DICT_DATA, /Copyright \(c\) 1999 Computer Systems and Communication Lab/);
+  assert.match(DICT_DATA, /Neither the name of the TaBE Project/);
 });
