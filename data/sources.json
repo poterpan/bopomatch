@@ -1,0 +1,27 @@
+{
+  "note": "內建詞庫的上游來源。原始檔不進版控，由 scripts/build-dictionary.mjs 依此清單下載到 data/upstream/ 並驗證 SHA-256。",
+  "sources": [
+    {
+      "id": "mcbopomofo",
+      "name": "McBopomofo 小麥注音",
+      "homepage": "https://github.com/openvanilla/McBopomofo",
+      "commit": "be42b296b2c1b1b88af8d5cc16592ea4b02a35c7",
+      "license": "MIT",
+      "licenseFile": "data/licenses/McBopomofo-LICENSE.txt",
+      "files": [
+        {
+          "path": "Source/Data/BPMFBase.txt",
+          "sha256": "0acea11158afb2d4bf6e81729b427c3807c377c9656f6438221ac510ccae29bd",
+          "use": "單字讀音表。只取分類欄不是 utf8 的列（Big5 範圍）；utf8 分類的列是 2026-07 起自 CNS11643 全字庫匯入，授權不同，不收錄。"
+        },
+        {
+          "path": "Source/Data/BPMFMappings.txt",
+          "sha256": "e4aa254ab190ead8578b55cbf3ebf759628de00a38a83f20eddbf12b8ba10ab5",
+          "use": "詞組讀音表。只用來找出單字表缺少的（字, 讀音）配對並補入；詞組本身不收錄。詞條上游含 libtabe（BSD 3 條款）。",
+          "additionalLicense": "BSD-3-Clause",
+          "additionalLicenseFile": "data/licenses/libtabe-COPYING.txt"
+        }
+      ]
+    }
+  ]
+}

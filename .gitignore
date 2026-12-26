@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/upstream/
+playground/dist/
+playground/data/*.local.json
+playground/results/
+*.tgz
+.DS_Store
+*.local.mjs

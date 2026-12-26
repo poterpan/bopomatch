@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BopoMatch Playground</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
+    --accent: #0a6cff; --mark: #ffe58a;
+    --literal: #2b7a4b; --phonetic: #0a6cff; --partial: #a86a00; --corrected: #8b3fd0; --miss: #c0392b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181a; --panel: #222326; --text: #ececee; --muted: #9a9aa2; --line: #34353a;
+      --accent: #5aa2ff; --mark: #6b5600;
+      --literal: #5fc98a; --phonetic: #6fb0ff; --partial: #e0a94a; --corrected: #c08cf5; --miss: #ff7b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .tagline { color: var(--muted); margin: 0 0 20px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  select, button, input { font: inherit; color: inherit; }
+  select, button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .chip { border-radius: 999px; font-size: 13px; color: var(--muted); }
+  .chip.on { color: var(--text); border-color: var(--accent); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--muted); }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  input[type="text"] { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; font-size: 18px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #status, .note { color: var(--muted); font-size: 14px; margin: 8px 2px; }
+  ul#results { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  ul#results:empty { display: none; }
+  ul#results li { display: flex; gap: 10px; align-items: baseline; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  ul#results li:last-child { border-bottom: 0; }
+  .text { flex: 1; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .group, .sub { color: var(--muted); font-size: 13px; }
+  .kind { font-size: 12px; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+  .kind.literal { color: var(--literal); } .kind.phonetic { color: var(--phonetic); }
+  .kind.partial { color: var(--partial); } .kind.corrected { color: var(--corrected); } .kind.miss { color: var(--miss); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; text-align: center; margin-bottom: 12px; }
+  #target { font-size: 40px; font-weight: 600; letter-spacing: 2px; }
+  #hint { color: var(--muted); margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  tr.miss td:first-child { color: var(--miss); font-weight: 600; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+  ol.steps { color: var(--muted); font-size: 14px; padding-left: 20px; margin: 0 0 14px; }
+  label { font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>BopoMatch Playground</h1>
+  <p class="tagline">打錯輸入法，也能找到。</p>
+
+  <div class="bar">
+    <select id="dataset" aria-label="資料集"></select>
+    <span id="groups" class="bar" style="margin:0"></span>
+  </div>
+
+  <div class="tabs">
+    <button id="tab-search">搜尋</button>
+    <button id="tab-typing-test">打字測試</button>
+  </div>
+
+  <section id="panel-search">
+    <div class="bar">
+      <input id="query" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如 dk ru4、2u4xu.4、ㄎㄜ ㄐㄧˋ、科技">
+    </div>
+    <div class="bar">
+      <label>注音解讀
+        <select id="mode">
+          <option value="fallback">沒有原文命中時才用（預設）</option>
+          <option value="always">一律嘗試</option>
+          <option value="off">關閉</option>
+        </select>
+      </label>
+    </div>
+    <div id="status"></div>
+    <ul id="results"></ul>
+  </section>
+
+  <section id="panel-typing-test" hidden>
+    <ol class="steps">
+      <li>把輸入法切到<strong>英文</strong>。</li>
+      <li>看著上面的詞，照平常打注音的手感直接打，一聲照常按空白鍵，打錯想怎麼修就怎麼修。</li>
+      <li>按 Enter 送出、Esc 跳過。測完按「匯出結果」。</li>
+    </ol>
+    <div class="card">
+      <div id="target"></div>
+      <div id="target-group" class="group"></div>
+      <div id="hint" hidden></div>
+    </div>
+    <input id="typing" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在這裡盲打，Enter 送出">
+    <div class="bar" style="margin-top:10px">
+      <button id="skip">跳過</button>
+      <label><input id="show-hint" type="checkbox"> 顯示注音提示</label>
+      <span style="flex:1"></span>
+      <button id="export">匯出結果</button>
+      <button id="clear">清除紀錄</button>
+    </div>
+    <div id="summary" class="note"></div>
+    <table>
+      <thead><tr><th>目標</th><th>你打的</th><th>結果</th><th>每個字的可能鍵位（␣＝空白鍵）</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table>
+  </section>
+</main>
+<script>window.__DATASETS__ = /*DATASETS*/[];</script>
+<script>/*APP*/</script>
+</body>
+</html>
