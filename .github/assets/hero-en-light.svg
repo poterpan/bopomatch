@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="190" viewBox="0 0 880 190" role="img" aria-label="Typing x j i 6 n on an English layout (Zhuyin ㄌㄨㄛˊㄙ) still finds 不鏽鋼螺絲">
+<text x="24" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14" fill="#656d76">Forgot to switch input methods? You typed…</text>
+<rect x="24" y="50" width="92" height="96" rx="14" fill="#d8dee4"/>
+<rect x="24" y="44" width="92" height="96" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="40" y="78" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="26" font-weight="600" fill="#1f2328">x</text>
+<text x="100" y="124" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="30" fill="#0969da">ㄌ</text>
+<rect x="128" y="50" width="92" height="96" rx="14" fill="#d8dee4"/>
+<rect x="128" y="44" width="92" height="96" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="144" y="78" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="26" font-weight="600" fill="#1f2328">j</text>
+<text x="204" y="124" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="30" fill="#0969da">ㄨ</text>
+<rect x="232" y="50" width="92" height="96" rx="14" fill="#d8dee4"/>
+<rect x="232" y="44" width="92" height="96" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="248" y="78" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="26" font-weight="600" fill="#1f2328">i</text>
+<text x="308" y="124" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="30" fill="#0969da">ㄛ</text>
+<rect x="336" y="50" width="92" height="96" rx="14" fill="#d8dee4"/>
+<rect x="336" y="44" width="92" height="96" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="352" y="78" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="26" font-weight="600" fill="#1f2328">6</text>
+<text x="412" y="138" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="44" fill="#0969da">ˊ</text>
+<rect x="440" y="50" width="92" height="96" rx="14" fill="#d8dee4"/>
+<rect x="440" y="44" width="92" height="96" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="456" y="78" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="26" font-weight="600" fill="#1f2328">n</text>
+<text x="516" y="124" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="30" fill="#0969da">ㄙ</text>
+<path d="M550 95 H590 M578 83 L590 95 L578 107" fill="none" stroke="#656d76" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="614" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14" fill="#656d76">BopoMatch still finds it</text>
+<rect x="614" y="44" width="242" height="102" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="634" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="26" fill="#1f2328">不鏽鋼<tspan font-weight="700" fill="#0969da">螺絲</tspan></text>
+<rect x="634" y="108" width="84" height="24" rx="12" fill="#ddf4ff"/>
+<text x="676" y="125" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" fill="#0969da">phonetic</text>
+<text x="24" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="13" fill="#656d76">Dachen layout:  x = ㄌ · j = ㄨ · i = ㄛ · 6 = 2nd tone · n = ㄙ  →  螺絲 (luó sī, “screw”)</text>
+</svg>
