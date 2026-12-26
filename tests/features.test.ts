@@ -108,3 +108,38 @@ test('createSearcher：建立後清單再變動不影響結果', () => {
   list.push('螺旋槳');
   assert.deepEqual(searcher.search('螺').map((r) => r.item), ['螺絲', '螺帽']);
 });
+
+test('addReadings：有一項不合法時整批都不加入', () => {
+  const searcher = createSearcher(['乐园']);
+  assert.deepEqual(searcher.search('xk4m06'), []);
+  assert.throws(() => addReadings({ 乐: 'ㄌㄜˋ', 园: 'X' }), TypeError);
+  assert.equal(kind('乐园', 'xk4m06'), null);
+  assert.deepEqual(createSearcher(['乐园']).search('xk4m06'), []);
+  addReadings({ 乐: 'ㄌㄜˋ', 园: 'ㄩㄢˊ' });
+  assert.equal(kind('乐园', 'xk4m06'), 'phonetic');
+});
+
+test('addReadings：先建立的 searcher 之後也查得到，含正規化後字碼會變的相容字', () => {
+  const items = ['\uF900㐀', '啓明'];
+  const searcher = createSearcher(items);
+  assert.deepEqual(searcher.search('qu83'), []);
+  addReadings({ '\uF900': 'ㄆㄧㄚˇ', 㐀: 'ㄑㄧㄡ', 啓: 'ㄑㄧˇ' });
+  for (const q of ['qu83', 'qu83fu. ', 'fu3au/6', 'fu3']) {
+    assert.deepEqual(searcher.search(q), search(items, q), q);
+    assert.ok(search(items, q).length > 0, q);
+  }
+  // 單獨一個補了讀音的相容字也找得到
+  assert.equal(kind('\uF900', 'qu83'), 'phonetic');
+});
+
+test('limit 為 0、負數或 NaN 時回傳空陣列', () => {
+  const many = Array.from({ length: 100 }, () => 'a');
+  for (const limit of [0, -1, Number.NaN]) {
+    assert.deepEqual(search(many, 'a', { limit }), []);
+    assert.deepEqual(createSearcher(many).search('a', { limit }), []);
+    assert.deepEqual(search(many, '', { limit }), []);
+    assert.deepEqual(search(many.slice(0, 5), 'a', { limit }), []);
+  }
+  assert.equal(search(many, 'a', { limit: 2.9 }).length, 2);
+  assert.equal(search(many, 'a').length, 100);
+});

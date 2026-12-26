@@ -104,13 +104,14 @@ function zhuyinToKeys(zhuyin: string): string | null {
  * 只會新增，不會移除內建的讀音；對整個應用程式生效，通常在啟動時呼叫一次。
  *
  * @example
- * addReadings({ 堃: 'ㄎㄨㄣ', 喆: 'ㄓㄜˊ', 图: 'ㄊㄨˊ', 乐: ['ㄌㄜˋ', 'ㄩㄝˋ'] });
+ * addReadings({ 峯: 'ㄈㄥ', 啓: 'ㄑㄧˇ', 图: 'ㄊㄨˊ', 乐: ['ㄌㄜˋ', 'ㄩㄝˋ'] });
  *
  * @param entries 字 → 注音（或多個注音）。注音以注音符號書寫，聲調記號在前在後都可以，一聲不必標。
- * @throws TypeError 鍵不是單一個字，或注音不合法。
+ * @throws TypeError 鍵不是單一個字，或注音不合法。有任何一項不合法時，整批都不會加入。
  */
 export function addReadings(entries: Readonly<Record<string, string | readonly string[]>>): void {
-  const target = (table ??= decode());
+  // 先全部驗證，再一次寫入：不會只加進一半
+  const pending: [char: string, keys: string][] = [];
   for (const [char, value] of Object.entries(entries)) {
     if ([...char].length !== 1) {
       throw new TypeError(`bopomatch: addReadings 的鍵必須是單一個字，收到「${char}」`);
@@ -118,8 +119,10 @@ export function addReadings(entries: Readonly<Record<string, string | readonly s
     for (const zhuyin of typeof value === 'string' ? [value] : value) {
       const keys = zhuyinToKeys(zhuyin);
       if (!keys) throw new TypeError(`bopomatch: 「${char}」的注音「${zhuyin}」不合法`);
-      put(target, char, readingOfKeys(keys));
+      pending.push([char, keys]);
     }
   }
+  const target = (table ??= decode());
+  for (const [char, keys] of pending) put(target, char, readingOfKeys(keys));
   version++;
 }

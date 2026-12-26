@@ -228,8 +228,12 @@ const compareHits = (a: Hit, b: Hit) =>
   a.position - b.position ||
   a.index - b.index;
 
+/** `limit` 選項：沒給是不限；不是正數（0、負數、NaN）一律視為 0。小數無條件捨去。 */
+const limitOf = (value: number | undefined) => (value === undefined ? Infinity : value >= 1 ? Math.floor(value) : 0);
+
 /** 取出排序後的前 `limit` 筆。筆數遠多於 limit 時不必整批排序，只維護目前最好的 limit 筆。 */
 function best(hits: Hit[], limit: number): Hit[] {
+  if (limit === 0) return [];
   if (hits.length <= limit || hits.length < 64) return hits.sort(compareHits).slice(0, limit);
   const top: Hit[] = [];
   for (const hit of hits) {
@@ -281,7 +285,7 @@ export function search<T>(
   options?: SearchOptions<T>,
 ): SearchResult<T>[] {
   const mode = options?.phonetic ?? 'fallback';
-  const limit = options?.limit ?? Infinity;
+  const limit = limitOf(options?.limit);
   const parsed = parseQuery(query);
   if (parsed.tokens.length === 0) return everything(items, limit);
 
@@ -421,7 +425,8 @@ function requirements(needle: Needle, phonetic: boolean, sizeOf: (code: number) 
  * 結果與 `search()` 完全相同。
  *
  * 建立時會替清單建立索引（記錄每個字出現在哪些項目），搜尋時只比對可能命中的項目。
- * 清單或項目內容有變動時，請重新呼叫 `createSearcher()`。
+ * 清單或項目內容有變動時，請重新呼叫 `createSearcher()`；之後才呼叫 `addReadings()` 則不必，
+ * 索引會在下一次搜尋時自動重建。
  *
  * @example
  * const searcher = createSearcher(products, { keys: ['sku', 'name'] });
@@ -439,39 +444,49 @@ export function createSearcher<T>(
   // 字碼 → 含有這個字的項目索引（遞增）。含有展開字元或補充平面字元的項目不進索引，一律比對。
   // 有欄位設為只做原文匹配時，另外記一份「只含可做注音匹配的欄位」的索引。
   const split = specs?.some((spec) => !spec.phonetic) ?? false;
-  const allLists = new Map<number, number[]>();
-  const phoneticLists = split ? new Map<number, number[]>() : allLists;
-  const always: number[] = [];
-  const record = (lists: Map<number, number[]>, code: number, index: number) => {
-    const list = lists.get(code);
-    if (!list) lists.set(code, [index]);
-    else if (list[list.length - 1] !== index) list.push(index);
-  };
-  for (let index = 0; index < count; index++) {
-    let complex = false;
-    for (const field of collectFields(snapshot[index] as T, specs)) {
-      const { norm, lits } = field.prep;
-      if (lits) {
-        complex = true;
-        continue;
+  let postings = new Map<number, Int32Array>();
+  let phoneticPostings: Map<number, Int32Array> | undefined;
+  let always: number[] = [];
+  let builtFor = -1;
+
+  /** 建立索引。字的正規化與讀音會隨 addReadings 改變，所以詞庫變動後要重建。 */
+  function build(): void {
+    const allLists = new Map<number, number[]>();
+    const phoneticLists = split ? new Map<number, number[]>() : allLists;
+    const record = (lists: Map<number, number[]>, code: number, index: number) => {
+      const list = lists.get(code);
+      if (!list) lists.set(code, [index]);
+      else if (list[list.length - 1] !== index) list.push(index);
+    };
+    always = [];
+    for (let index = 0; index < count; index++) {
+      let complex = false;
+      for (const field of collectFields(snapshot[index] as T, specs)) {
+        const { norm, lits } = field.prep;
+        if (lits) {
+          complex = true;
+          continue;
+        }
+        for (let i = 0; i < norm.length; i++) {
+          const code = norm.charCodeAt(i);
+          if (code === 0x20) continue;
+          record(allLists, code, index);
+          if (split && field.phonetic) record(phoneticLists, code, index);
+        }
       }
-      for (let i = 0; i < norm.length; i++) {
-        const code = norm.charCodeAt(i);
-        if (code === 0x20) continue;
-        record(allLists, code, index);
-        if (split && field.phonetic) record(phoneticLists, code, index);
-      }
+      if (complex) always.push(index);
     }
-    if (complex) always.push(index);
+    const pack = (lists: Map<number, number[]>) => {
+      const packed = new Map<number, Int32Array>();
+      for (const [code, list] of lists) packed.set(code, Int32Array.from(list));
+      lists.clear();
+      return packed;
+    };
+    phoneticPostings = split ? pack(phoneticLists) : undefined;
+    postings = pack(allLists);
+    builtFor = dictionaryVersion();
   }
-  const pack = (lists: Map<number, number[]>) => {
-    const packed = new Map<number, Int32Array>();
-    for (const [code, list] of lists) packed.set(code, Int32Array.from(list));
-    lists.clear();
-    return packed;
-  };
-  const phoneticPostings = split ? pack(phoneticLists) : undefined;
-  const postings = pack(allLists);
+  build();
   const sizeOf = (code: number) => postings.get(code)?.length ?? 0;
   /** 每個項目已經滿足了前幾個 token。 */
   const satisfied = new Uint8Array(count);
@@ -541,9 +556,10 @@ export function createSearcher<T>(
     size: count,
     search(query, searchOptions) {
       const mode = searchOptions?.phonetic ?? defaultMode;
-      const limit = searchOptions?.limit ?? Infinity;
+      const limit = limitOf(searchOptions?.limit);
       const parsed = parseQuery(query);
       if (parsed.tokens.length === 0) return everything(snapshot, limit);
+      if (builtFor !== dictionaryVersion()) build();
       const scan = (phonetic: boolean) => {
         const hits: Hit[] = [];
         for (const index of candidates(parsed, phonetic)) {

@@ -167,10 +167,10 @@ specific to your data, register them once at startup:
 ```ts
 import { addReadings } from 'bopomatch';
 
-addReadings({ 堃: 'ㄎㄨㄣ', 峯: 'ㄈㄥ', 图: 'ㄊㄨˊ', 乐: ['ㄌㄜˋ', 'ㄩㄝˋ'] });
+addReadings({ 峯: 'ㄈㄥ', 啓: 'ㄑㄧˇ', 图: 'ㄊㄨˊ', 乐: ['ㄌㄜˋ', 'ㄩㄝˋ'] });
 ```
 
-Readings are only added; built-in ones are never removed.
+Readings are only added; built-in ones are never removed. If any entry is invalid the call throws and nothing is added.
 
 ## Large lists
 

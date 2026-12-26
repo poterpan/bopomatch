@@ -92,6 +92,8 @@ export function prepare(text: string): Prepared {
       if (code >= 0xd800 && code <= 0xdfff) break fast;
       const lit = normalizeChar(text[i] as string);
       if (lit.length !== 1) break fast;
+      // 原字自己有讀音（以 addReadings 補上的相容字等）：改走完整路徑，才會用到原字的讀音
+      if (lit !== text[i] && readingsOf(text[i] as string)) break fast;
       // 基本區以外卻有讀音的少數字（例如 〇）：改走完整路徑，才查得到讀音
       const litCode = lit.charCodeAt(0);
       if ((litCode < 0x4e00 || litCode > 0x9fff) && litCode > 0x7e && readingsOf(lit)) break fast;
