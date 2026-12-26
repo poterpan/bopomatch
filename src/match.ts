@@ -1,13 +1,14 @@
 import { readingsOf, readingsOfCode, type Reading } from './dictionary.ts';
 import { isToneKey } from './keyboard.ts';
-import { imeCanonical, normalizeText, tokenize } from './normalize.ts';
+import { hasLooseTail, imeCanonical, normalizeText, tokenize } from './normalize.ts';
 
 /**
  * 匹配種類，由好到差：
  * - `literal`：原文（忽略大小寫與全半形）包含查詢。
  * - `phonetic`：以注音鍵位或注音符號匹配，所有音節完整。
  * - `partial`：注音匹配，但最後一個音節還沒打完。
- * - `corrected`：照輸入法組字區的規則重排後才匹配（不照順序按鍵、同槽位覆蓋）。
+ * - `corrected`：照輸入法組字區的規則解讀後才匹配（不照順序按鍵、同槽位覆蓋、
+ *   結尾音節先按了介音或韻母）。
  */
 export type MatchKind = 'literal' | 'phonetic' | 'partial' | 'corrected';
 
@@ -144,11 +145,15 @@ export interface SpanMatch {
  * 查詢中的空白有兩種意義：接在沒打聲調的音節後面是一聲（該讀音必須是一聲），
  * 其他位置只是分隔。
  *
+ * `loose` 為 true 時，結尾未完成的音節不必從頭對起：只要已按下的鍵都在該讀音裡就算
+ * （先按了介音或韻母、聲母還沒按），但前面必須已經對上至少一個字。
+ *
  * 回傳單位範圍與是否為未完成音節；沒有命中回傳 null。
  */
 function matchPhonetic(
   prep: Prepared,
   q: string,
+  loose = false,
 ): { start: number; end: number; partial: boolean } | null {
   const { lits, norm, readings } = prep;
   const n = prep.size;
@@ -208,8 +213,17 @@ function matchPhonetic(
             }
             if (end === qn) return { start: s, end: i + 1, partial: false };
             if (!next.includes(end * 2 + 1)) next.push(end * 2 + 1);
-          } else if (!partial && qn - offset < base.length && base.startsWith((rest ??= q.slice(offset)))) {
-            partial = { start: s, end: i + 1, partial: true };
+          } else if (!partial && qn - offset < base.length) {
+            rest ??= q.slice(offset);
+            if (
+              base.startsWith(rest) ||
+              (loose &&
+                offset > 0 &&
+                base.includes(rest[0] as string) &&
+                (rest.length === 1 || (rest[1] !== rest[0] && base.includes(rest[1] as string))))
+            ) {
+              partial = { start: s, end: i + 1, partial: true };
+            }
           }
         }
       }
@@ -219,11 +233,26 @@ function matchPhonetic(
   return partial;
 }
 
+/** 一段要比對的查詢，以及它經輸入法組字規則重排後的樣子（每次查詢只算一次）。 */
+export interface Needle {
+  q: string;
+  /** 重排後的鍵位；與 q 相同時為 null。 */
+  canonical: string | null;
+  /** 結尾是否有可以寬鬆比對的未完成音節。 */
+  loose: boolean;
+}
+
+export function toNeedle(q: string): Needle {
+  const canonical = imeCanonical(q);
+  return { q, canonical, loose: hasLooseTail(canonical ?? q) };
+}
+
 /**
  * 比對一段查詢（單一 token，或以單一空白相接的整串）。
  * @param allowPhonetic 原文沒命中時是否嘗試注音匹配。
  */
-export function matchSpan(prep: Prepared, q: string, allowPhonetic: boolean): SpanMatch | null {
+export function matchSpan(prep: Prepared, needle: Needle, allowPhonetic: boolean): SpanMatch | null {
+  const { q } = needle;
   const index = prep.norm.indexOf(q);
   if (index >= 0) {
     const last = index + q.length - 1;
@@ -237,9 +266,8 @@ export function matchSpan(prep: Prepared, q: string, allowPhonetic: boolean): Sp
   const direct = matchPhonetic(prep, q);
   if (direct && !direct.partial) return { tier: TIER_PHONETIC, start: direct.start, end: direct.end };
   if (direct) return { tier: TIER_PARTIAL, start: direct.start, end: direct.end };
-  const canonical = imeCanonical(q);
-  if (canonical) {
-    const corrected = matchPhonetic(prep, canonical);
+  if (needle.canonical || needle.loose) {
+    const corrected = matchPhonetic(prep, needle.canonical ?? q, needle.loose);
     if (corrected) return { tier: TIER_CORRECTED, start: corrected.start, end: corrected.end };
   }
   return null;
@@ -247,14 +275,15 @@ export function matchSpan(prep: Prepared, q: string, allowPhonetic: boolean): Sp
 
 /** 解析後的查詢。 */
 export interface Query {
-  tokens: string[];
+  tokens: Needle[];
   /** token 以單一空白相接的整串；只有一個 token 時與它相同。 */
-  phrase: string;
+  phrase: Needle;
 }
 
 export function parseQuery(query: string): Query {
   const tokens = tokenize(query);
-  return { tokens, phrase: tokens.join(' ') };
+  const needles = tokens.map(toNeedle);
+  return { tokens: needles, phrase: needles.length === 1 ? (needles[0] as Needle) : toNeedle(tokens.join(' ')) };
 }
 
 /** 把單位範圍換算成原始字串的 UTF-16 範圍，排序並合併重疊。 */
@@ -313,7 +342,7 @@ export function match(text: string, query: string, options?: MatchOptions): Matc
   const found: SpanMatch[] = [];
   let worst = TIER_LITERAL;
   for (const token of tokens) {
-    const m = matchSpan(prep, token, phonetic && (token.length >= 2 || tokens.length > 1));
+    const m = matchSpan(prep, token, phonetic && (token.q.length >= 2 || tokens.length > 1));
     if (!m) {
       worst = Infinity;
       break;

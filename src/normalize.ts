@@ -84,3 +84,28 @@ export function imeCanonical(token: string): string | null {
   flushOpen();
   return out === token ? null : out;
 }
+
+/**
+ * 查詢結尾是否有「可以寬鬆比對的未完成音節」：接在聲調鍵、空白或非注音字元之後的
+ * 一到兩個注音鍵，槽位互不重複，而且不是從聲母開始連續的（那種情況照開頭比對就夠了）。
+ *
+ * 例如 `5j/4u`：打完「重」之後先按了下一個字的介音 ㄧ，聲母還沒按。
+ */
+export function hasLooseTail(q: string): boolean {
+  let start = q.length;
+  while (start > 0 && q.length - start < 3) {
+    const slot = slotOfKey(q[start - 1] as string);
+    if (slot < 0 || slot === SLOT_TONE) break;
+    start--;
+  }
+  const length = q.length - start;
+  if (length < 1 || length > 2 || start === 0) return false;
+  // 前面必須是音節邊界，否則這幾個鍵可能只是更長一串的尾巴
+  const before = slotOfKey(q[start - 1] as string);
+  if (before >= 0 && before !== SLOT_TONE) return false;
+  const first = slotOfKey(q[start] as string);
+  if (length === 1) return first !== 0;
+  const second = slotOfKey(q[start + 1] as string);
+  if (first === second) return false;
+  return !(Math.min(first, second) === 0 && Math.max(first, second) === 1);
+}

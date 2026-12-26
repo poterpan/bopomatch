@@ -7,6 +7,7 @@ import {
   TIER_PHONETIC,
   toRanges,
   type MatchKind,
+  type Needle,
   type Prepared,
   type Query,
   type Range,
@@ -99,7 +100,7 @@ const positionOf = (prep: Prepared, m: SpanMatch) =>
 /** 在各欄位中找某段查詢的最佳命中：等級低者優先，其次是位置。 */
 function bestInFields(
   fields: readonly Field[],
-  q: string,
+  q: Needle,
   phonetic: boolean,
 ): { match: SpanMatch; field: Field; position: number } | null {
   let best: { match: SpanMatch; field: Field; position: number } | null = null;
@@ -138,7 +139,7 @@ function matchItem(fields: readonly Field[], index: number, query: Query, phonet
   let total = 0;
   let position = 2;
   for (const token of tokens) {
-    const best = bestInFields(fields, token, phonetic && (token.length >= 2 || tokens.length > 1));
+    const best = bestInFields(fields, token, phonetic && (token.q.length >= 2 || tokens.length > 1));
     if (!best) return phraseHit();
     if (best.match.tier > worst) worst = best.match.tier;
     total += best.match.tier;

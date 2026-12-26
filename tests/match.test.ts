@@ -117,6 +117,21 @@ test('不照順序按鍵、同槽位覆蓋', () => {
   assert.equal(kind('螺絲', 'xji6n'), 'phonetic');
 });
 
+test('結尾音節先按了介音或韻母、聲母還沒按', () => {
+  assert.equal(kind('重量訓練室', 'j5/4u'), 'corrected'); // 「量」ㄌㄧㄤˋ 先按了 ㄧ
+  assert.equal(kind('重量訓練室', '5j/4u;'), 'corrected');
+  assert.equal(kind('中心', 'j5/ u'), 'corrected'); // 一聲空白之後
+  assert.equal(kind('螺絲起子', 'xji6n u'), 'corrected');
+  // 按下的鍵不在下一個字的讀音裡
+  assert.equal(kind('重量訓練室', 'j5/4m'), null);
+  assert.equal(kind('重量訓練室', 'j5/4uj'), null);
+  // 前面沒有已對上的字時不適用，避免單一鍵對上大半清單
+  assert.equal(kind('數量', 'u'), null);
+  assert.equal(kind('數量 A', 'a u'), null);
+  // 照開頭就對得上的仍歸為未完成
+  assert.equal(kind('重量訓練室', '5j/4x'), 'partial');
+});
+
 test('一般英文不會被當成注音', () => {
   for (const word of ['led', 'usb', 'box', 'set', 'pro', 'max', 'mini', 'type', 'the', 'and']) {
     assert.equal(kind('不鏽鋼六角螺絲戰術手電筒', word), null, word);
