@@ -9,13 +9,13 @@
     color-scheme: light dark;
     --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
     --accent: #0a6cff; --mark: #ffe58a;
-    --literal: #2b7a4b; --phonetic: #0a6cff; --partial: #a86a00; --corrected: #8b3fd0; --miss: #c0392b;
+    --literal: #2b7a4b; --phonetic: #0a6cff; --partial: #a86a00; --corrected: #8b3fd0; --homophone: #b0447a; --miss: #c0392b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #17181a; --panel: #222326; --text: #ececee; --muted: #9a9aa2; --line: #34353a;
       --accent: #5aa2ff; --mark: #6b5600;
-      --literal: #5fc98a; --phonetic: #6fb0ff; --partial: #e0a94a; --corrected: #c08cf5; --miss: #ff7b6b;
+      --literal: #5fc98a; --phonetic: #6fb0ff; --partial: #e0a94a; --corrected: #c08cf5; --homophone: #f08bbd; --miss: #ff7b6b;
     }
   }
   * { box-sizing: border-box; }
@@ -45,7 +45,8 @@
   .group, .sub { color: var(--muted); font-size: 13px; }
   .kind { font-size: 12px; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; white-space: nowrap; }
   .kind.literal { color: var(--literal); } .kind.phonetic { color: var(--phonetic); }
-  .kind.partial { color: var(--partial); } .kind.corrected { color: var(--corrected); } .kind.miss { color: var(--miss); }
+  .kind.partial { color: var(--partial); } .kind.corrected { color: var(--corrected); }
+  .kind.homophone { color: var(--homophone); } .kind.miss { color: var(--miss); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; text-align: center; margin-bottom: 12px; }
   #target { font-size: 40px; font-weight: 600; letter-spacing: 2px; }
   #hint { color: var(--muted); margin-top: 6px; }

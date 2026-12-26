@@ -7,12 +7,12 @@
 
 [![npm](https://img.shields.io/npm/v/bopomatch?color=cb3837&logo=npm)](https://www.npmjs.com/package/bopomatch)
 [![CI](https://github.com/poterpan/bopomatch/actions/workflows/ci.yml/badge.svg)](https://github.com/poterpan/bopomatch/actions/workflows/ci.yml)
-![gzip size](https://img.shields.io/badge/gzip-47%20KiB-2ea44f)
+![gzip size](https://img.shields.io/badge/gzip-49%20KiB-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![types](https://img.shields.io/badge/types-TypeScript-3178c6?logo=typescript&logoColor=white)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[English](README.en.md) · [安裝](#安裝) · [使用](#使用) · [API](#api) · [已知限制](#已知限制)
+[English](README.en.md) · [安裝](#安裝) · [使用](#使用) · [API](#api) · [大型清單](#大型清單) · [已知限制](#已知限制)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/poterpan/bopomatch/main/.github/assets/hero-dark.svg">
@@ -31,11 +31,11 @@
 | | |
 | --- | --- |
 | **裝了就能用** | 內建讀音資料，不必初始化、不必建索引、不必下載字典 |
-| **不影響原本的搜尋** | 中文、英文、數字、貨號照常比對；有原文結果時不會混入注音解讀 |
-| **懂真實的打字習慣** | 省略聲調、打到一半、聲調重按、不照順序按鍵，都接得住 |
-| **輕量** | 零相依，打包後約 47 KiB（gzip），3,000 筆資料搜尋約數毫秒 |
+| **不干擾原搜尋** | 中文、英文、數字、貨號照常比對；有原文結果時不會混入注音解讀 |
+| **懂打字習慣** | 省略聲調、打到一半、聲調重按、不照順序按鍵、選到同音的錯字，都接得住 |
+| **輕量又快** | 零相依，打包後約 49 KiB（gzip）；3,000 筆約數毫秒，百萬筆建索引後也是數毫秒 |
 | **離線** | 不連網、不呼叫 API、不蒐集查詢內容 |
-| **到處都能跑** | 瀏覽器、Node.js、Cloudflare Workers 等 Edge Runtime；附 TypeScript 型別 |
+| **到處能跑** | 瀏覽器、Node.js、Cloudflare Workers 等 Edge Runtime；附 TypeScript 型別 |
 
 ## 安裝
 
@@ -80,6 +80,7 @@ match('不鏽鋼螺絲', 'abc');   // null
 | 聲調按錯再補按（以最後一個為準） | `xji46n` |
 | 不照順序按鍵、同一位置重按覆蓋 | `jxi6n`、`xuji6n` |
 | 中英數混合 | `M6 xji6n`、`304 xjin` |
+| 輸入法選到同音的錯字 | `羅絲`、`螺斯` |
 
 有打聲調就必須相符；多音字接受任一讀音。
 
@@ -97,6 +98,7 @@ match('不鏽鋼螺絲', 'abc');   // null
 | `phonetic` | 注音匹配，音節完整 |
 | `partial` | 注音匹配，最後一個音節未完成 |
 | `corrected` | 照輸入法組字規則重新解讀後才匹配 |
+| `homophone` | 查詢裡的中文字與目標同音不同字（至少兩個字、聲調相同） |
 
 `search()` 依 `kind` 排序，其次是整串連續命中優先於分散命中、命中整個欄位優先於從開頭命中，
 其餘維持原本的順序。
@@ -121,19 +123,78 @@ match('不鏽鋼螺絲', 'abc');   // null
 
 ```ts
 search<T>(items: readonly T[], query: string, options?: {
-  keys?: (keyof T | ((item: T) => string | number | (string | number)[] | null | undefined))[];
+  keys?: SearchKey<T>[];
   phonetic?: 'fallback' | 'always' | 'off';
   limit?: number;
 }): { item: T; index: number; kind: MatchKind; matches: { key; text; ranges }[] }[]
 
 match(text: string, query: string, options?: { phonetic?: 'always' | 'off' }):
   { kind: MatchKind; ranges: [start, end][] } | null
+
+createSearcher<T>(items: readonly T[], options?: { keys?; phonetic? }):
+  { search(query: string, options?: { phonetic?; limit? }): SearchResult<T>[]; size: number }
+
+addReadings(entries: Record<string, string | string[]>): void
 ```
 
 - `items` 是字串陣列時可省略 `keys`；是物件陣列時必須指定。
 - 查詢以空白分隔，每個部分都要命中，可以落在不同欄位。
 - `ranges` 是原始字串的 UTF-16 索引 `[start, end)`，可直接用來做高亮。
 - 空查詢：`search()` 回傳全部項目，`match()` 視為符合。
+
+### 欄位設定
+
+`keys` 的每一項可以是屬性名稱、取值函式，或帶設定的物件：
+
+```ts
+search(products, query, {
+  keys: [
+    { key: 'sku', phonetic: false },   // 貨號只做原文匹配，不會被當成注音
+    { key: 'name', weight: 3 },        // 同種類的命中，品名優先
+    'brand',
+    (p) => p.tags,                     // 取值函式，可以回傳陣列
+  ],
+});
+```
+
+權重只影響同一種 `kind` 之內的先後，原文命中永遠排在注音命中之前。
+
+### 補上讀音
+
+內建詞庫沒收的字（罕用字、異體字、簡體字），或某個字在你的資料裡的特殊念法，可以在啟動時補上：
+
+```ts
+import { addReadings } from 'bopomatch';
+
+addReadings({ 堃: 'ㄎㄨㄣ', 峯: 'ㄈㄥ', 图: 'ㄊㄨˊ', 乐: ['ㄌㄜˋ', 'ㄩㄝˋ'] });
+```
+
+只會新增，不會移除內建的讀音。
+
+## 大型清單
+
+`search()` 每次都重新處理整份清單，幾千到一兩萬筆時最簡單也夠快。清單更大又要逐鍵搜尋時，改用 `createSearcher()`：
+它先替清單建立索引，搜尋時只比對可能命中的項目，結果與 `search()` 完全相同。
+
+```ts
+import { createSearcher } from 'bopomatch';
+
+const searcher = createSearcher(courses, { keys: ['name', 'teacher', 'dept'] });
+searcher.search('y xul4ru,6e.4', { limit: 20 }); // 資料結構
+```
+
+用公開資料集實測（Apple Silicon、Node 24，每格為 P50 / P95 毫秒）：
+
+| 資料 | 筆數 | `search()` | `createSearcher()` | 建立索引 | 索引記憶體 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 健保特約藥局名稱 | 10,327 | 2.2 / 3.4 | 0.2 / 2.2 | 4 ms | 約 1 MB |
+| 中文維基百科條目標題 | 100,000 | 34 / 61 | 0.5 / 6.9 | 30 ms | 約 4 MB |
+| 全國大學課程（課名、教師、系所、校名） | 144,712 | 131 / 270 | 6.3 / 72 | 159 ms | 約 14 MB |
+| 中文維基百科條目標題 | 1,000,000 | 346 / 430 | 3.1 / 50 | 221 ms | 約 27 MB |
+
+- 清單或項目內容有變動時，重新呼叫 `createSearcher()` 即可。
+- 只打了一兩個鍵的查詢會命中非常多筆，是最慢的情況；搭配 `limit` 與短暫的 debounce 使用。
+- 自己重現：`node bench/scale.mjs --file 每行一筆的文字檔`。
 
 ## 搭配搜尋框
 
@@ -147,14 +208,11 @@ match(text: string, query: string, options?: { phonetic?: 'always' | 'off' }):
 - 內建約 13,000 個 Big5 範圍的字；範圍外的罕用字、簡體字只能用原文匹配。
 - 短查詢有天生的歧義：`kg`、`ux` 這類字串在清單裡沒有原文結果時，可能得到注音解讀的結果。
   可以用 `kind` 過濾或在畫面上標示。
-- 輸入法自動選到同音的錯字（把「科技」選成「顆技」）目前找不到。
-- 每次搜尋都重新處理整份清單。在 Apple Silicon、Node 24 上，3,000 筆 × 4 個欄位的 P95 約 6 ms；
-  數萬筆的清單目前不適合逐鍵搜尋。
+- 百萬筆以上、或需要跨裝置共用的搜尋，仍建議交給後端的搜尋引擎。
 
 ## 規劃中
 
-- 同音字容錯，會以新的 `kind` 與選項加入，預設行為不變。
-- 讀音覆寫與補字、欄位權重、指定欄位只做原文匹配。
+其他鍵盤配置（倚天、許氏）、漢語拼音、相鄰鍵容錯等，會依實際需求再評估。歡迎開 issue 說明你的使用情境。
 
 ## 開發
 
@@ -170,7 +228,7 @@ npm run typecheck
 npm run build         # 輸出到 dist/
 npm run build:dict    # 由釘選的上游資料重建內建詞庫
 npm run size          # 打包後大小
-npm run bench         # 效能
+npm run bench         # 效能（bench/scale.mjs 可測大型清單）
 npm run playground    # 產生 playground/dist/index.html，直接用瀏覽器開啟
 ```
 

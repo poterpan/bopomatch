@@ -48,6 +48,7 @@ const KIND_LABEL: Record<string, string> = {
   phonetic: '注音',
   partial: '未完成',
   corrected: '重排修正',
+  homophone: '同音字',
 };
 
 const datasets = window.__DATASETS__;

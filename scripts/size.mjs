@@ -24,7 +24,8 @@ async function measure(label, contents) {
   return gzip;
 }
 
-const full = await measure('match + search', "export { match, search } from './src/index.ts'");
+const full = await measure('全部匯出', "export * from './src/index.ts'");
+await measure('match + search', "export { match, search } from './src/index.ts'");
 await measure('只用 match', "export { match } from './src/index.ts'");
 if (full > LIMIT_GZIP_KIB * 1024) {
   console.error(`超過上限 ${LIMIT_GZIP_KIB} KiB（gzip）`);

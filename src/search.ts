@@ -377,38 +377,40 @@ function leads(variant: string, hasHan: boolean, t: PhoneticTables): Lead[] {
   return out;
 }
 
+interface Requirement {
+  /** true：看所有欄位的字（原文命中）；false：只看可做注音匹配的欄位。 */
+  anyField: boolean;
+  first: readonly number[];
+  second: readonly number[] | null;
+}
+
 /**
  * 一段查詢要命中，項目必須含有哪些字。回傳幾組條件，滿足任一組即可；
  * 每一組是「含有 first 之一」而且（second 不是 null 時）「也含有 second 之一」。
  * 這只是用來先篩掉不可能命中的項目，條件寧可寬鬆不可漏。
  */
-function requirements(
-  needle: Needle,
-  phonetic: boolean,
-  sizeOf: (code: number) => number,
-): { first: readonly number[]; second: readonly number[] | null }[] {
+function requirements(needle: Needle, phonetic: boolean, sizeOf: (code: number) => number): Requirement[] {
   const { q } = needle;
-  if (!phonetic) {
-    // 原文命中必須包含查詢的每個字，取最少見的那個就夠
-    let rarest = q.charCodeAt(0);
-    for (let i = 1; i < q.length; i++) {
-      const code = q.charCodeAt(i);
-      if (code !== 0x20 && sizeOf(code) < sizeOf(rarest)) rarest = code;
-    }
-    return [{ first: [rarest], second: null }];
+  // 原文命中（任何欄位）：必須包含查詢的每個字，取最少見的那個就夠
+  let rarest = q.charCodeAt(0);
+  for (let i = 1; i < q.length; i++) {
+    const code = q.charCodeAt(i);
+    if (code !== 0x20 && sizeOf(code) < sizeOf(rarest)) rarest = code;
   }
+  const out: Requirement[] = [{ anyField: true, first: [rarest], second: null }];
+  if (!phonetic) return out;
+  // 注音命中（只在可做注音匹配的欄位）
   const t = phoneticTables();
-  const out: { first: readonly number[]; second: readonly number[] | null }[] = [];
   for (const variant of needle.canonical ? [q, needle.canonical] : [q]) {
     for (const lead of leads(variant, needle.hasHan, t)) {
       // 剩下的部分若可能是「先按了介音或韻母」的未完成音節，第二個字無法由開頭推得，不加條件
       if (lead.rest === '' || (needle.loose && lead.rest.length <= 2)) {
-        out.push({ first: lead.codes, second: null });
+        out.push({ anyField: false, first: lead.codes, second: null });
         continue;
       }
       const second = new Set<number>();
       for (const next of leads(lead.rest, needle.hasHan, t)) for (const code of next.codes) second.add(code);
-      out.push({ first: lead.codes, second: [...second] });
+      out.push({ anyField: false, first: lead.codes, second: [...second] });
     }
   }
   return out;
@@ -435,8 +437,16 @@ export function createSearcher<T>(
   const defaultMode = options?.phonetic ?? 'fallback';
 
   // 字碼 → 含有這個字的項目索引（遞增）。含有展開字元或補充平面字元的項目不進索引，一律比對。
-  const lists = new Map<number, number[]>();
+  // 有欄位設為只做原文匹配時，另外記一份「只含可做注音匹配的欄位」的索引。
+  const split = specs?.some((spec) => !spec.phonetic) ?? false;
+  const allLists = new Map<number, number[]>();
+  const phoneticLists = split ? new Map<number, number[]>() : allLists;
   const always: number[] = [];
+  const record = (lists: Map<number, number[]>, code: number, index: number) => {
+    const list = lists.get(code);
+    if (!list) lists.set(code, [index]);
+    else if (list[list.length - 1] !== index) list.push(index);
+  };
   for (let index = 0; index < count; index++) {
     let complex = false;
     for (const field of collectFields(snapshot[index] as T, specs)) {
@@ -448,16 +458,20 @@ export function createSearcher<T>(
       for (let i = 0; i < norm.length; i++) {
         const code = norm.charCodeAt(i);
         if (code === 0x20) continue;
-        const list = lists.get(code);
-        if (!list) lists.set(code, [index]);
-        else if (list[list.length - 1] !== index) list.push(index);
+        record(allLists, code, index);
+        if (split && field.phonetic) record(phoneticLists, code, index);
       }
     }
     if (complex) always.push(index);
   }
-  const postings = new Map<number, Int32Array>();
-  for (const [code, list] of lists) postings.set(code, Int32Array.from(list));
-  lists.clear();
+  const pack = (lists: Map<number, number[]>) => {
+    const packed = new Map<number, Int32Array>();
+    for (const [code, list] of lists) packed.set(code, Int32Array.from(list));
+    lists.clear();
+    return packed;
+  };
+  const phoneticPostings = split ? pack(phoneticLists) : undefined;
+  const postings = pack(allLists);
   const sizeOf = (code: number) => postings.get(code)?.length ?? 0;
   /** 每個項目已經滿足了前幾個 token。 */
   const satisfied = new Uint8Array(count);
@@ -483,10 +497,11 @@ export function createSearcher<T>(
       }
       // 單一鍵的 token 只有在還有其他 token 時才做注音解讀，與 matchItem 一致
       const tokenPhonetic = phonetic && (token.q.length >= 2 || tokens.length > 1);
-      for (const { first, second } of requirements(token, tokenPhonetic, sizeOf)) {
+      for (const { anyField, first, second } of requirements(token, tokenPhonetic, sizeOf)) {
+        const source = anyField ? postings : (phoneticPostings ?? postings);
         if (!second) {
           for (const code of first) {
-            const list = postings.get(code);
+            const list = source.get(code);
             if (!list) continue;
             for (let i = 0; i < list.length; i++) {
               const index = list[i] as number;
@@ -500,7 +515,7 @@ export function createSearcher<T>(
           stamp = 1;
         }
         for (const code of first) {
-          const list = postings.get(code);
+          const list = source.get(code);
           if (!list) continue;
           for (let i = 0; i < list.length; i++) {
             const index = list[i] as number;
@@ -508,7 +523,7 @@ export function createSearcher<T>(
           }
         }
         for (const code of second) {
-          const list = postings.get(code);
+          const list = source.get(code);
           if (!list) continue;
           for (let i = 0; i < list.length; i++) {
             const index = list[i] as number;
