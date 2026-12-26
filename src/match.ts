@@ -9,10 +9,11 @@ import { hasLooseTail, imeCanonical, normalizeText, tokenize } from './normalize
  * - `partial`：注音匹配，但最後一個音節還沒打完。
  * - `corrected`：照輸入法組字區的規則解讀後才匹配（不照順序按鍵、同槽位覆蓋、
  *   結尾音節先按了介音或韻母）。
+ * - `homophone`：查詢裡的中文字與目標同音不同字（輸入法選到同音的錯字，例如「顆技」對「科技」）。
  *
- * 之後的版本可能新增種類（例如同音字容錯），判斷時請保留預設分支，不要假設只有這幾種。
+ * 之後的版本可能新增種類，判斷時請保留預設分支，不要假設只有這幾種。
  */
-export type MatchKind = 'literal' | 'phonetic' | 'partial' | 'corrected';
+export type MatchKind = 'literal' | 'phonetic' | 'partial' | 'corrected' | 'homophone';
 
 /** 原始字串中的命中範圍，UTF-16 索引，`[start, end)`。 */
 export type Range = [start: number, end: number];
@@ -37,7 +38,8 @@ export const TIER_LITERAL = 0;
 export const TIER_PHONETIC = 1;
 export const TIER_PARTIAL = 2;
 export const TIER_CORRECTED = 3;
-export const KINDS: readonly MatchKind[] = ['literal', 'phonetic', 'partial', 'corrected'];
+export const TIER_HOMOPHONE = 4;
+export const KINDS: readonly MatchKind[] = ['literal', 'phonetic', 'partial', 'corrected', 'homophone'];
 
 /**
  * 預處理過的目標字串。原始字串的每個字元（code point）是一個「單位」。
@@ -150,17 +152,22 @@ export interface SpanMatch {
  * `loose` 為 true 時，結尾未完成的音節不必從頭對起：只要已按下的鍵都在該讀音裡就算
  * （先按了介音或韻母、聲母還沒按），但前面必須已經對上至少一個字。
  *
+ * `homophone` 為 true 時，查詢裡的中文字可以對上同音（含聲調）的另一個字；
+ * 這樣的命中至少要涵蓋兩個字，單一個字的同音太寬鬆。
+ *
  * 回傳單位範圍與是否為未完成音節；沒有命中回傳 null。
  */
 function matchPhonetic(
   prep: Prepared,
   q: string,
   loose = false,
+  homophone = false,
 ): { start: number; end: number; partial: boolean } | null {
   const { lits, norm, readings } = prep;
   const n = prep.size;
   const qn = q.length;
   const first = q.charCodeAt(0);
+  const firstReadings = homophone ? readingsOfCode(first) : undefined;
   let partial: { start: number; end: number; partial: boolean } | null = null;
   for (let s = 0; s < n; s++) {
     // 起點必須能消耗查詢的第一個鍵：原文相同，或某個讀音以它開頭
@@ -170,14 +177,14 @@ function matchPhonetic(
       if (!startReadings) continue;
       let possible = false;
       for (const reading of startReadings) {
-        if (reading.base.charCodeAt(0) === first) {
+        if (reading.base.charCodeAt(0) === first || firstReadings?.includes(reading)) {
           possible = true;
           break;
         }
       }
       if (!possible) continue;
     }
-    // 狀態 = 已消耗鍵數 * 2 + 是否已用過讀音
+    // 狀態 = 已消耗鍵數 * 4 + 是否用過同音字 * 2 + 是否用過讀音
     let current: number[] = [0];
     for (let i = s; i < n && current.length > 0; i++) {
       const lit = lits ? (lits[i] as string) : (norm[i] as string);
@@ -185,18 +192,31 @@ function matchPhonetic(
       const unitReadings = readings ? readings[i] : readingsOfCode(norm.charCodeAt(i));
       const next: number[] = [];
       for (const state of current) {
-        const offset = state >> 1;
-        const usedReading = state & 1;
+        const offset = state >> 2;
+        const flags = state & 3;
         if (lit !== '' && q.startsWith(lit, offset)) {
           let end = offset + lit.length;
           if (q[end] === ' ') end++;
           if (end === qn) {
-            if (usedReading) return { start: s, end: i + 1, partial: false };
-          } else if (!next.includes(end * 2 + usedReading)) {
-            next.push(end * 2 + usedReading);
+            if (flags & 1 && (!(flags & 2) || i > s)) return { start: s, end: i + 1, partial: false };
+          } else if (!next.includes(end * 4 + flags)) {
+            next.push(end * 4 + flags);
           }
         }
         if (!unitReadings) continue;
+        if (homophone) {
+          // 查詢的這個字與目標的這個字不同，但有相同的讀音
+          const queryReadings = readingsOfCode(q.charCodeAt(offset));
+          if (queryReadings && q[offset] !== lit && queryReadings.some((r) => unitReadings.includes(r))) {
+            let end = offset + 1;
+            if (q[end] === ' ') end++;
+            if (end === qn) {
+              if (i > s) return { start: s, end: i + 1, partial: false };
+            } else if (!next.includes(end * 4 + 3)) {
+              next.push(end * 4 + 3);
+            }
+          }
+        }
         let rest: string | undefined;
         for (const reading of unitReadings) {
           const base = reading.base;
@@ -213,9 +233,12 @@ function matchPhonetic(
               if (reading.tone !== '') continue; // 空白鍵 = 一聲
               end++;
             }
-            if (end === qn) return { start: s, end: i + 1, partial: false };
-            if (!next.includes(end * 2 + 1)) next.push(end * 2 + 1);
-          } else if (!partial && qn - offset < base.length) {
+            if (end === qn) {
+              if (!(flags & 2) || i > s) return { start: s, end: i + 1, partial: false };
+            } else if (!next.includes(end * 4 + (flags | 1))) {
+              next.push(end * 4 + (flags | 1));
+            }
+          } else if (!partial && !(flags & 2) && qn - offset < base.length) {
             rest ??= q.slice(offset);
             if (
               base.startsWith(rest) ||
@@ -242,11 +265,15 @@ export interface Needle {
   canonical: string | null;
   /** 結尾是否有可以寬鬆比對的未完成音節。 */
   loose: boolean;
+  /** 是否含有詞庫裡的中文字（才需要嘗試同音字比對）。 */
+  hasHan: boolean;
 }
 
 export function toNeedle(q: string): Needle {
   const canonical = imeCanonical(q);
-  return { q, canonical, loose: hasLooseTail(canonical ?? q) };
+  let hasHan = false;
+  for (let i = 0; i < q.length && !hasHan; i++) hasHan = readingsOfCode(q.charCodeAt(i)) !== undefined;
+  return { q, canonical, loose: hasLooseTail(canonical ?? q), hasHan };
 }
 
 /**
@@ -271,6 +298,10 @@ export function matchSpan(prep: Prepared, needle: Needle, allowPhonetic: boolean
   if (needle.canonical || needle.loose) {
     const corrected = matchPhonetic(prep, needle.canonical ?? q, needle.loose);
     if (corrected) return { tier: TIER_CORRECTED, start: corrected.start, end: corrected.end };
+  }
+  if (needle.hasHan) {
+    const similar = matchPhonetic(prep, needle.canonical ?? q, false, true);
+    if (similar && !similar.partial) return { tier: TIER_HOMOPHONE, start: similar.start, end: similar.end };
   }
   return null;
 }
