@@ -3,6 +3,11 @@
 版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。1.0 之前，次版號更新可能包含不相容的變更。
 詞庫更新可能改變匹配結果或排序，會在這裡註明。
 
+## 0.2.1 — 2026-12-27
+
+- 改由 GitHub Actions 以 npm Trusted Publishing 發布，套件附有來源證明（provenance）。
+  程式與內建詞庫沒有變動。
+
 ## 0.2.0 — 2026-12-27
 
 - 新的匹配種類 `homophone`：查詢裡的中文字與目標同音不同字（輸入法選到同音的錯字），
