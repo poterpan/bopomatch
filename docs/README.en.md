@@ -10,9 +10,9 @@ A lightweight, Zhuyin-aware search matching library for JavaScript and TypeScrip
 ![gzip size](https://img.shields.io/badge/gzip-49%20KiB-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![types](https://img.shields.io/badge/types-TypeScript-3178c6?logo=typescript&logoColor=white)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue)](../LICENSE)
 
-[繁體中文](README.md) · [Install](#install) · [Usage](#usage) · [API](#api) · [Large lists](#large-lists) · [Limitations](#limitations)
+[繁體中文](../README.md) · [Install](#install) · [Usage](#usage) · [API](#api) · [Large lists](#large-lists) · [Limitations](#limitations)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/poterpan/bopomatch/main/.github/assets/hero-en-dark.svg">
@@ -217,11 +217,11 @@ Measured on public datasets (Apple Silicon, Node 24; each cell is P50 / P95 in m
 
 ## License and credits
 
-Code is [MIT](LICENSE) and free for commercial use.
+Code is [MIT](../LICENSE) and free for commercial use.
 
 The bundled reading data is derived from [McBopomofo](https://github.com/openvanilla/McBopomofo)
 (MIT); some readings originate from libtabe (BSD 3-Clause). Thanks to these projects for years of
 curating Taiwanese Zhuyin readings.
 
-Full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and are also embedded
+Full license texts are in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and are also embedded
 in the data, so the notices stay with your bundle.

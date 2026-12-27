@@ -12,7 +12,7 @@
 ![types](https://img.shields.io/badge/types-TypeScript-3178c6?logo=typescript&logoColor=white)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[English](README.en.md) · [安裝](#安裝) · [使用](#使用) · [API](#api) · [大型清單](#大型清單) · [已知限制](#已知限制)
+[English](docs/README.en.md) · [安裝](#安裝) · [使用](#使用) · [API](#api) · [大型清單](#大型清單) · [已知限制](#已知限制)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/poterpan/bopomatch/main/.github/assets/hero-dark.svg">

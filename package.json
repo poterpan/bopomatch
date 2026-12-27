@@ -1,6 +1,6 @@
 {
   "name": "bopomatch",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A lightweight, Zhuyin-aware search matching library for JavaScript and TypeScript.",
   "keywords": [
     "zhuyin",
@@ -34,8 +34,7 @@
   "files": [
     "dist",
     "LICENSE",
-    "THIRD_PARTY_NOTICES.md",
-    "README.en.md"
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=20"

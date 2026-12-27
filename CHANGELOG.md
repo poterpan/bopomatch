@@ -3,6 +3,11 @@
 版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。1.0 之前，次版號更新可能包含不相容的變更。
 詞庫更新可能改變匹配結果或排序，會在這裡註明。
 
+## 0.2.2 — 2026-12-27
+
+- 英文 README 移到 `docs/README.en.md`，套件內只保留一份 `README.md`。
+  目的是排查 npm 網站沒有顯示 README 的問題。程式與內建詞庫沒有變動。
+
 ## 0.2.1 — 2026-12-27
 
 - 改由 GitHub Actions 以 npm Trusted Publishing 發布，套件附有來源證明（provenance）。
