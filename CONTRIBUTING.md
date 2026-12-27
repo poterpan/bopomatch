@@ -31,3 +31,9 @@ npm run typecheck && npm test
 - 執行期維持零相依。
 
 提交的內容視為以本專案的 MIT 授權釋出。
+
+## 發布（維護者）
+
+1. 更新 `package.json` 的版本號與 `CHANGELOG.md`，合併進 `main`。
+2. 推送對應的 tag，例如 `git tag v0.2.1 && git push origin v0.2.1`。
+3. GitHub Actions 的 Release workflow 會跑完檢查後自動發布到 npm，不需要 token。

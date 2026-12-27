@@ -1,0 +1,29 @@
+name: Release
+
+# 推送 v 開頭的 tag（例如 v0.2.1）時，檢查通過後發布到 npm。
+# 以 npm Trusted Publishing（OIDC）驗證身分，不需要任何 token 或 secret。
+# 需先在 npmjs.com 的套件設定中，把這個 workflow 加為 Trusted Publisher。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  id-token: write # OIDC
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: 確認 tag 與 package.json 的版本一致
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      # prepublishOnly 會跑型別檢查、測試、建置與大小檢查
+      - run: npm publish
